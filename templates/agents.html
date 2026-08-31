@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Agents — C2 Demo{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2>Connected Agents</h2>
+  <button onclick="loadAgents()" style="margin-bottom:1rem;">&#8635; Refresh</button>
+  <table id="agents-table">
+    <thead>
+      <tr>
+        <th>Status</th>
+        <th>Agent ID</th>
+        <th>Hostname</th>
+        <th>Platform</th>
+        <th>IP Address</th>
+        <th>First Seen (UTC)</th>
+        <th>Last Seen (UTC)</th>
+        <th>Beacons</th>
+        <th>Avg Interval (s)</th>
+        <th>Std Dev (s)</th>
+        <th>Risk</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td colspan="11" style="text-align:center;color:#aaa;">Click Refresh to load agents</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<script>
+const RISK_COLOR = { HIGH: '#f87171', MEDIUM: '#fbbf24', LOW: '#4ade80', UNKNOWN: '#aaa' };
+
+async function loadAgents() {
+  const tbody = document.querySelector('#agents-table tbody');
+  tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;">Loading…</td></tr>';
+  try {
+    const agents = await fetch('/api/agents').then(r => r.json());
+    if (agents.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="11" style="text-align:center;color:#aaa;">No agents connected yet</td></tr>';
+      return;
+    }
+
+    const rows = await Promise.all(agents.map(async a => {
+      const s = await fetch(`/api/beacon-stats/${a.agent_id}`).then(r => r.json()).catch(() => ({}));
+      const risk = s.risk || 'UNKNOWN';
+      return `<tr>
+        <td><span class="${a.online ? 'online' : 'offline'}">${a.online ? '&#9679; ONLINE' : '&#9675; OFFLINE'}</span></td>
+        <td style="font-size:.8rem;font-family:monospace;">${a.agent_id}</td>
+        <td>${a.hostname}</td>
+        <td style="font-size:.8rem;max-width:200px;overflow:hidden;text-overflow:ellipsis;">${a.platform}</td>
+        <td>${a.ip_address}</td>
+        <td>${a.first_seen}</td>
+        <td>${a.last_seen}</td>
+        <td>${s.beacon_count ?? '—'}</td>
+        <td>${s.avg_interval != null ? s.avg_interval.toFixed(2) : '—'}</td>
+        <td>${s.std_dev      != null ? s.std_dev.toFixed(3)      : '—'}</td>
+        <td><span style="color:${RISK_COLOR[risk]};font-weight:bold;">${risk}</span></td>
+      </tr>`;
+    }));
+    tbody.innerHTML = rows.join('');
+  } catch(e) {
+    tbody.innerHTML = `<tr><td colspan="11" style="text-align:center;color:#f87171;">Error: ${e.message}</td></tr>`;
+  }
+}
+
+setInterval(loadAgents, 5000);
+loadAgents();
+</script>
+{% endblock %}

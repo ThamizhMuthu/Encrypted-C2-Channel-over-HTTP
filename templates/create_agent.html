@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}Create Agent — C2 Demo{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2>Create New Agent</h2>
+  <p style="margin-bottom:1rem;color:#aaa;">
+    Generates a Python agent with the AES-256-GCM key embedded.
+    The agent will beacon to this server on the configured interval with ±20 % jitter.
+  </p>
+  <div style="display:grid;gap:1rem;max-width:600px;">
+    <div>
+      <label>Server URL</label>
+      <input type="text" id="server-url" value="http://127.0.0.1:8080">
+    </div>
+    <div>
+      <label>Beacon Interval (seconds)</label>
+      <input type="number" id="interval" value="10" min="5" max="300">
+    </div>
+    <button onclick="generateAgent()">&#9881; Generate Agent Code</button>
+  </div>
+</div>
+
+<div class="card" id="result-card" style="display:none;">
+  <h2>Generated Agent Code</h2>
+  <p style="margin-bottom:1rem;color:#aaa;">
+    Save as <code>agent.py</code> and run with <code>python agent.py</code>.
+    Requires: <code>pip install cryptography</code> on the target machine.
+  </p>
+  <pre id="agent-code" style="max-height:500px;overflow:auto;font-size:.82rem;"></pre>
+  <div style="display:flex;gap:1rem;margin-top:1rem;">
+    <button onclick="downloadAgent()">&#8681; Download agent.py</button>
+    <button onclick="copyAgent()" style="background:#0f3460;border:1px solid #e94560;">&#128203; Copy to Clipboard</button>
+  </div>
+  <p style="margin-top:1rem;color:#aaa;font-size:.85rem;">
+    <strong>To build a standalone binary</strong> (requires Nuitka):<br>
+    <code>pip install nuitka &amp;&amp; python agent_build.py agent.py</code>
+  </p>
+</div>
+
+<div class="card">
+  <h2>Workflow</h2>
+  <ol style="line-height:2.2;margin-left:1.5rem;color:#ccc;">
+    <li>Click <strong>Generate Agent Code</strong></li>
+    <li>Download <code>agent.py</code> and copy to the target machine</li>
+    <li>Install dependency: <code>pip install cryptography</code></li>
+    <li>Run: <code>python agent.py</code></li>
+    <li>Watch it appear on the <a href="/agents" style="color:#e94560;">Agents</a> page (ONLINE)</li>
+    <li>Queue commands on the <a href="/commands" style="color:#e94560;">Commands</a> page</li>
+  </ol>
+</div>
+
+<script>
+let generatedCode = '';
+
+async function generateAgent() {
+  const serverUrl = document.getElementById('server-url').value;
+  const interval  = parseInt(document.getElementById('interval').value);
+  try {
+    const res  = await fetch('/api/agent/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ server_url: serverUrl, interval })
+    });
+    const data = await res.json();
+    generatedCode = data.code;
+    document.getElementById('agent-code').textContent = generatedCode;
+    document.getElementById('result-card').style.display = 'block';
+    document.getElementById('result-card').scrollIntoView({ behavior: 'smooth' });
+  } catch(e) {
+    alert('Error: ' + e.message);
+  }
+}
+
+function downloadAgent() {
+  if (!generatedCode) return;
+  const blob = new Blob([generatedCode], { type: 'text/plain' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  a.href = url; a.download = 'agent.py'; a.click();
+  URL.revokeObjectURL(url);
+}
+
+async function copyAgent() {
+  if (!generatedCode) return;
+  await navigator.clipboard.writeText(generatedCode);
+  alert('Copied to clipboard!');
+}
+</script>
+{% endblock %}

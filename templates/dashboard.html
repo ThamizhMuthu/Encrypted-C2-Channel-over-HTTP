@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Encrypted C2 Demo{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2>Server Status</h2>
+  <p style="color:#4ade80;font-size:1.1rem;">&#9679; Running on <code>http://0.0.0.0:8080</code></p>
+  <p style="color:#aaa;margin-top:.5rem;font-size:.9rem;">
+    Encryption: <strong style="color:#e94560;">AES-256-GCM</strong> &nbsp;|&nbsp;
+    Key: shared symmetric (embedded at agent generation time)
+  </p>
+</div>
+
+<!-- Live summary cards -->
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:1rem;margin-bottom:1.5rem;">
+  <div class="card" style="text-align:center;padding:1rem;">
+    <div style="font-size:2rem;font-weight:bold;color:#e94560;" id="stat-agents">—</div>
+    <div style="color:#aaa;font-size:.85rem;margin-top:.3rem;">Total Agents</div>
+  </div>
+  <div class="card" style="text-align:center;padding:1rem;">
+    <div style="font-size:2rem;font-weight:bold;color:#4ade80;" id="stat-online">—</div>
+    <div style="color:#aaa;font-size:.85rem;margin-top:.3rem;">Online Now</div>
+  </div>
+  <div class="card" style="text-align:center;padding:1rem;">
+    <div style="font-size:2rem;font-weight:bold;color:#60a5fa;" id="stat-cmds">—</div>
+    <div style="color:#aaa;font-size:.85rem;margin-top:.3rem;">Commands Sent</div>
+  </div>
+</div>
+
+<!-- Beacon statistics table -->
+<div class="card">
+  <h2>Beacon Statistics (Live)</h2>
+  <p style="color:#aaa;font-size:.85rem;margin-bottom:1rem;">
+    Intervals are calculated between consecutive in-session beacons.
+    Gaps &gt; 5 min (session restarts) are excluded automatically.
+    Risk is rule-based: Std Dev &lt; 0.5 → HIGH &nbsp;|&nbsp; &lt; 2.0 → MEDIUM &nbsp;|&nbsp; ≥ 2.0 → LOW
+  </p>
+  <table id="stats-table">
+    <thead>
+      <tr>
+        <th>Agent (short)</th>
+        <th>Status</th>
+        <th>Beacons</th>
+        <th>Intervals Used</th>
+        <th>Avg Interval (s)</th>
+        <th>Std Dev (s)</th>
+        <th>Min / Max (s)</th>
+        <th>Risk</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td colspan="8" style="text-align:center;color:#aaa;">Loading…</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Quick Links</h2>
+  <ul style="margin:0 0 0 1.5rem;line-height:2.2;">
+    <li><a href="/agents"       style="color:#e94560;">Agents</a>       — see all connected clients</li>
+    <li><a href="/commands"     style="color:#e94560;">Commands</a>     — queue &amp; view command results</li>
+    <li><a href="/create-agent" style="color:#e94560;">Create Agent</a> — generate &amp; download agent.py</li>
+  </ul>
+</div>
+
+<script>
+const RISK_COLOR = { HIGH: '#f87171', MEDIUM: '#fbbf24', LOW: '#4ade80', UNKNOWN: '#aaa' };
+
+async function refreshDashboard() {
+  // Fetch agents
+  const agentsRes = await fetch('/api/agents').then(r => r.json()).catch(() => []);
+  document.getElementById('stat-agents').textContent = agentsRes.length;
+  document.getElementById('stat-online').textContent = agentsRes.filter(a => a.online).length;
+
+  // Fetch commands count
+  const cmdsRes = await fetch('/api/commands').then(r => r.json()).catch(() => []);
+  document.getElementById('stat-cmds').textContent = cmdsRes.length;
+
+  // Fetch beacon stats for each agent
+  const tbody = document.querySelector('#stats-table tbody');
+  if (agentsRes.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:#aaa;">No agents yet</td></tr>';
+    return;
+  }
+
+  const rows = await Promise.all(agentsRes.map(async a => {
+    const s = await fetch(`/api/beacon-stats/${a.agent_id}`).then(r => r.json()).catch(() => ({}));
+    const onlineBadge = a.online
+      ? '<span class="online">&#9679; ONLINE</span>'
+      : '<span class="offline">&#9675; OFFLINE</span>';
+    const risk = s.risk || 'UNKNOWN';
+    const riskBadge = `<span style="color:${RISK_COLOR[risk]};font-weight:bold;">${risk}</span>`;
+    const avgStr = s.avg_interval  != null ? s.avg_interval.toFixed(2)  : '—';
+    const sdStr  = s.std_dev       != null ? s.std_dev.toFixed(3)       : '—';
+    const rangeStr = (s.min_interval != null)
+      ? `${s.min_interval.toFixed(1)} / ${s.max_interval.toFixed(1)}`
+      : '—';
+    return `<tr>
+      <td style="font-size:.8rem;font-family:monospace;">${a.agent_id}</td>
+      <td>${onlineBadge}</td>
+      <td>${s.beacon_count ?? '—'}</td>
+      <td>${s.intervals_used ?? '—'}</td>
+      <td>${avgStr}</td>
+      <td>${sdStr}</td>
+      <td>${rangeStr}</td>
+      <td>${riskBadge}</td>
+    </tr>`;
+  }));
+  tbody.innerHTML = rows.join('');
+}
+
+refreshDashboard();
+setInterval(refreshDashboard, 5000);
+</script>
+{% endblock %}

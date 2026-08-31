@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+*.db
+.agent_id
+.env
+.venv/
+venv/
+*.egg-info/
+dist/
+build/
+.DS_Store
+*.log
+data/secret.key

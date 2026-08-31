@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+
+{% block title %}Commands - C2 Demo{% endblock %}
+
+{% block content %}
+<div class="card">
+    <h2>Send Command</h2>
+    <div style="display: grid; gap: 1rem; max-width: 600px;">
+        <div>
+            <label>Agent ID</label>
+            <input type="text" id="agent-id" placeholder="Enter full agent ID">
+        </div>
+        <div>
+            <label>Command</label>
+            <input type="text" id="command-text" placeholder="e.g., whoami, dir, uname -a">
+        </div>
+        <button onclick="sendCommand()">Send Command</button>
+        <div id="send-result" style="min-height: 1.5rem;"></div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Command History</h2>
+    <div style="margin-bottom: 1rem;">
+        <input type="text" id="filter-agent" placeholder="Filter by Agent ID (optional)" style="width: auto; min-width: 300px;">
+        <button onclick="loadCommands()">Refresh</button>
+    </div>
+    <table id="commands-table">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Agent</th>
+                <th>Command</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Output</th>
+            </tr>
+        </thead>
+        <tbody>
+            <tr><td colspan="6" style="text-align:center;">Click Refresh to load commands</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<script>
+async function sendCommand() {
+    const agentId = document.getElementById('agent-id').value.trim();
+    const commandText = document.getElementById('command-text').value.trim();
+    const resultDiv = document.getElementById('send-result');
+    
+    if (!agentId || !commandText) {
+        resultDiv.innerHTML = '<span style="color:#f87171;">Please fill both fields</span>';
+        return;
+    }
+    
+    try {
+        const res = await fetch('/api/commands', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ agent_id: agentId, command_text: commandText })
+        });
+        const data = await res.json();
+        
+        if (data.ok) {
+            resultDiv.innerHTML = `<span style="color:#4ade80;">Command queued (ID: ${data.command_id})</span>`;
+            document.getElementById('command-text').value = '';
+            loadCommands();
+        } else {
+            resultDiv.innerHTML = `<span style="color:#f87171;">Error: ${data.error}</span>`;
+        }
+    } catch (e) {
+        resultDiv.innerHTML = `<span style="color:#f87171;">Error: ${e.message}</span>`;
+    }
+}
+
+async function loadCommands() {
+    const tbody = document.querySelector('#commands-table tbody');
+    const filterAgent = document.getElementById('filter-agent').value.trim();
+    tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Loading...</td></tr>';
+    
+    try {
+        const url = filterAgent ? `/api/commands?agent_id=${filterAgent}` : '/api/commands';
+        const res = await fetch(url);
+        const commands = await res.json();
+        
+        if (commands.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;">No commands yet</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = commands.map(c => `
+            <tr>
+                <td>${c.id}</td>
+                <td style="font-size:.8rem;font-family:monospace;">${c.agent_id}</td>
+                <td><code>${c.command_text}</code></td>
+                <td><span class="badge badge-${c.status}">${c.status.toUpperCase()}</span></td>
+                <td>${c.created_at}</td>
+                <td>${c.output ? `<pre style="max-width:300px;max-height:100px;overflow:auto;">${c.output}</pre>` : '-'}</td>
+            </tr>
+        `).join('');
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:#f87171;">Error: ${e.message}</td></tr>`;
+    }
+}
+
+// Auto refresh every 3 seconds
+setInterval(loadCommands, 3000);
+</script>
+{% endblock %}
